@@ -1,0 +1,1687 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ZannSturr QRIS Payment System</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <!-- QRCode.js & html2canvas for Receipt PNG -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Inter', 'sans-serif'] },
+                    colors: {
+                        zann: {
+                            black: '#080808',
+                            dark: '#121214',
+                            red: '#DC2626',
+                            redDark: '#991B1B',
+                            gold: '#F59E0B',
+                            goldLight: '#FCD34D'
+                        }
+                    },
+                    boxShadow: {
+                        'neon-red': '0 0 20px rgba(220, 38, 38, 0.35)',
+                        'neon-gold': '0 0 20px rgba(245, 158, 11, 0.35)'
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #080808;
+            color: #F3F4F6;
+            font-family: 'Inter', sans-serif;
+            background-image:
+                radial-gradient(circle at top right, rgba(220, 38, 38, 0.14), transparent 35%),
+                radial-gradient(circle at bottom left, rgba(245, 158, 11, 0.10), transparent 35%);
+            min-height: 100vh;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .glass-card {
+            background: rgba(18, 18, 22, 0.85);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+        .glass-gold {
+            background: linear-gradient(145deg, rgba(245, 158, 11, 0.09), rgba(18, 18, 22, 0.92));
+            border: 1px solid rgba(245, 158, 11, 0.35);
+        }
+        .btn-gold {
+            background: linear-gradient(135deg, #F59E0B, #D97706);
+            color: #080808;
+            transition: transform 0.15s ease, filter 0.15s ease;
+        }
+        .btn-gold:active { transform: scale(0.97); }
+        .btn-red {
+            background: linear-gradient(135deg, #DC2626, #991B1B);
+            color: #FFFFFF;
+            transition: transform 0.15s ease;
+        }
+        .btn-red:active { transform: scale(0.97); }
+        .product-card {
+            transition: all 0.2s ease;
+        }
+        .product-card.selected {
+            border-color: #F59E0B;
+            background: linear-gradient(145deg, rgba(220, 38, 38, 0.22), rgba(245, 158, 11, 0.12));
+            box-shadow: 0 0 18px rgba(245, 158, 11, 0.22);
+        }
+        .product-card.sold {
+            opacity: 0.55;
+            cursor: not-allowed;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in { animation: fadeIn 0.25s ease-out; }
+        @media print {
+            .no-print { display: none !important; }
+            body { background: #fff !important; color: #000 !important; }
+        }
+    </style>
+</head>
+<body class="pb-24">
+
+    <!-- ======================== HEADER ======================== -->
+    <header class="sticky top-0 z-30 glass-card border-b border-white/10 px-4 py-3 no-print">
+        <div class="max-w-3xl mx-auto flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-zann-red to-zann-gold p-[2px] shadow-neon-red">
+                    <div class="w-full h-full rounded-[10px] bg-zann-black flex items-center justify-center font-black text-zann-gold text-sm tracking-tighter">
+                        ZS
+                    </div>
+                </div>
+                <div>
+                    <h1 class="text-base font-black tracking-tight text-white leading-none flex items-center gap-1.5">
+                        Zann<span class="text-zann-red">Sturr</span>
+                        <span class="px-1.5 py-0.5 rounded bg-zann-gold/20 border border-zann-gold/40 text-zann-gold text-[9px] font-bold">QRIS</span>
+                    </h1>
+                    <p class="text-[10px] text-gray-400 mt-0.5">Merchant Resmi • <span class="text-white font-semibold">ZANN MARKET</span></p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2">
+                <button type="button" onclick="openGuideModal()" class="w-8 h-8 rounded-full bg-zann-gold/15 border border-zann-gold/40 text-zann-gold flex items-center justify-center text-xs" title="Contoh Bukti Transfer">
+                    <i class="fa-solid fa-circle-info"></i>
+                </button>
+                <span id="cloudStatusBadge" class="px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-[10px] font-bold flex items-center gap-1.5">
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                    <span id="cloudStatusText">Lokal</span>
+                </span>
+            </div>
+        </div>
+    </header>
+
+    <!-- ======================== MAIN CONTENT ======================== -->
+    <main class="max-w-3xl mx-auto px-3.5 pt-4 space-y-4">
+
+        <!-- Toast Notification -->
+        <div id="toastContainer" class="fixed top-16 left-1/2 -translate-x-1/2 z-[60] flex flex-col gap-2 w-[90%] max-w-sm pointer-events-none"></div>
+
+        <!-- ==================== TAB 1: PEMBAYARAN ==================== -->
+        <section id="tab-pay" class="space-y-4 animate-fade-in">
+            <!-- Hero Title -->
+            <div class="text-center py-2">
+                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-zann-red/15 border border-zann-red/40 text-red-300 text-[10px] font-extrabold tracking-wider uppercase mb-2">
+                    <i class="fa-solid fa-bolt text-zann-gold"></i> Portal Pembayaran Resmi
+                </span>
+                <h2 class="text-2xl font-black tracking-tight text-white">
+                    PEMBAYARAN <span class="text-zann-gold">ZANNSTURR</span>
+                </h2>
+                <p class="text-xs text-gray-400 mt-1">Pilih produk &amp; klik <strong>Beli Sekarang</strong> untuk langsung scan QRIS <span class="text-white font-semibold">ZANN MARKET</span>.</p>
+            </div>
+
+            <!-- Pilih Produk -->
+            <div class="glass-card rounded-2xl p-4 space-y-3">
+                <div class="flex items-center justify-between">
+                    <h3 class="text-xs font-extrabold uppercase tracking-wider text-gray-200 flex items-center gap-2">
+                        <i class="fa-solid fa-bag-shopping text-zann-gold"></i> Pilih Produk / Layanan
+                    </h3>
+                    <button type="button" onclick="generateNewTxId()" class="text-[11px] font-bold text-zann-gold hover:underline flex items-center gap-1">
+                        <i class="fa-solid fa-rotate"></i> ID Baru
+                    </button>
+                </div>
+
+                <div id="productGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+
+                <!-- Tombol Cepat WhatsApp -->
+                <a href="https://wa.me/16727135234?text=halo%20min%20mau%20beli%20rw%2Fvip" target="_blank" rel="noopener noreferrer"
+                   class="w-full py-2.5 px-4 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 font-bold text-xs flex items-center justify-center gap-2 transition">
+                    <i class="fa-brands fa-whatsapp text-base"></i>
+                    Chat Admin WA (Beli RW / VIP)
+                </a>
+            </div>
+
+            <!-- Informasi Transaksi & Merchant -->
+            <div class="glass-gold rounded-2xl p-4 space-y-3">
+                <div class="flex items-center justify-between gap-2">
+                    <div>
+                        <p class="text-[10px] font-bold uppercase tracking-wider text-zann-gold">Merchant QRIS Resmi</p>
+                        <h3 class="text-lg font-black text-white leading-tight">ZANN MARKET</h3>
+                    </div>
+                    <span class="px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-400 text-[10px] font-bold">
+                        <i class="fa-solid fa-circle-check mr-1"></i>TERVERIFIKASI
+                    </span>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2.5 text-xs">
+                    <div class="bg-black/50 rounded-xl p-2.5 border border-white/10">
+                        <p class="text-[10px] text-gray-400 uppercase font-semibold">NMID</p>
+                        <p class="font-bold text-white mt-0.5 break-all">ID1026612334924</p>
+                    </div>
+                    <div class="bg-black/50 rounded-xl p-2.5 border border-white/10">
+                        <p class="text-[10px] text-gray-400 uppercase font-semibold">Kode Terminal</p>
+                        <p class="font-bold text-white mt-0.5">A01</p>
+                    </div>
+                    <div class="bg-black/50 rounded-xl p-2.5 border border-white/10">
+                        <p class="text-[10px] text-gray-400 uppercase font-semibold">ID Transaksi</p>
+                        <p id="displayTxId" class="font-bold text-zann-gold mt-0.5">-</p>
+                    </div>
+                    <div class="bg-black/50 rounded-xl p-2.5 border border-white/10">
+                        <p class="text-[10px] text-gray-400 uppercase font-semibold">Tanggal Transaksi</p>
+                        <p id="displayDate" class="font-bold text-white mt-0.5">-</p>
+                    </div>
+                </div>
+
+                <div class="bg-black/60 rounded-xl p-3 border border-zann-gold/30 flex items-center justify-between gap-2">
+                    <div>
+                        <p class="text-[10px] text-gray-400 uppercase font-semibold">Nama Produk</p>
+                        <p id="displayProductName" class="text-sm font-bold text-white">-</p>
+                        <p class="text-[10px] text-gray-400 uppercase font-semibold mt-1.5">Nominal Pembayaran</p>
+                        <p id="displayAmount" class="text-xl font-black text-zann-gold leading-tight">Rp 0</p>
+                    </div>
+                    <button type="button" onclick="copyNominal()" class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white text-xs font-bold flex items-center gap-1.5 shrink-0">
+                        <i class="fa-regular fa-copy text-zann-gold"></i> Salin
+                    </button>
+                </div>
+            </div>
+
+            <!-- ================= CONTOH BUKTI TRANSFER (DI ATAS SCAN QRIS) ================= -->
+            <div id="guideSection" class="glass-card rounded-2xl p-4 space-y-3 border border-emerald-500/30">
+                <div class="flex items-center justify-between gap-2">
+                    <div>
+                        <span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[9px] font-extrabold uppercase tracking-wider">Panduan Wajib</span>
+                        <h3 class="text-sm font-extrabold text-white mt-1">CONTOH BUKTI TRANSFER</h3>
+                    </div>
+                    <button type="button" onclick="openGuideModal()" class="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-[10px] font-bold text-zann-gold">
+                        <i class="fa-solid fa-up-right-and-down-left-from-center mr-1"></i> Perbesar
+                    </button>
+                </div>
+                <p class="text-[11px] text-gray-400">Bandingkan contoh benar &amp; salah sebelum mengirim bukti pembayaran.</p>
+
+                <div onclick="openGuideModal()" class="cursor-pointer rounded-xl overflow-hidden border border-white/10 bg-black/50">
+                    <img id="guideInlineImg" src="" alt="Contoh Bukti Transfer" class="hidden w-full h-auto max-h-80 object-contain bg-white" onerror="handleGuideInlineError(this)">
+                    <div id="guideInlineFallback" class="p-3 grid grid-cols-2 gap-2.5 text-[10px]">
+                        <div class="rounded-xl p-2.5 bg-red-950/50 border border-red-500/40 space-y-1">
+                            <p class="font-extrabold text-red-400 flex items-center gap-1"><i class="fa-solid fa-circle-xmark"></i> SALAH</p>
+                            <p class="text-gray-300">• Screenshot terpotong</p>
+                            <p class="text-gray-300">• Tidak ada tanggal/jam</p>
+                            <p class="text-gray-300">• Ada coretan / hasil edit</p>
+                        </div>
+                        <div class="rounded-xl p-2.5 bg-emerald-950/50 border border-emerald-500/40 space-y-1">
+                            <p class="font-extrabold text-emerald-400 flex items-center gap-1"><i class="fa-solid fa-circle-check"></i> BENAR</p>
+                            <p class="text-gray-300">• Utuh, jelas &amp; tidak blur</p>
+                            <p class="text-gray-300">• Status: <b>BERHASIL</b></p>
+                            <p class="text-gray-300">• Merchant: <b>ZANN MARKET</b></p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ================= AREA SCAN QRIS ZANN MARKET ================= -->
+            <div id="qrisSection" class="glass-card rounded-2xl p-4 space-y-3 text-center transition-all duration-300">
+                <div>
+                    <h3 class="text-sm font-black uppercase tracking-wider text-white">Scan QRIS ZANN MARKET</h3>
+                    <p class="text-[11px] text-gray-400 mt-0.5">NMID: ID1026612334924 • Terminal: A01</p>
+                </div>
+
+                <!-- QRIS Container (Tanpa Watermark / Overlay di Atas Pola QR) -->
+                <div class="bg-white rounded-2xl p-2.5 max-w-xs mx-auto shadow-lg">
+                    <img id="qrisMainImg" src="" alt="QRIS Resmi ZANN MARKET" class="hidden w-full h-auto rounded-xl" onerror="handleQrisError(this)">
+                    <div id="qrisFallbackBox" class="py-10 px-4 text-center text-gray-700 space-y-2">
+                        <i class="fa-solid fa-qrcode text-5xl text-gray-400"></i>
+                        <p class="text-xs font-extrabold text-gray-800">QRIS ZANN MARKET</p>
+                        <p id="qrisFallbackText" class="text-[11px] text-gray-500">Admin belum mengunggah gambar QRIS resmi. Silakan login ke Mode Admin untuk mengunggah QRIS asli.</p>
+                    </div>
+                </div>
+
+                <!-- Tombol Aksi QRIS -->
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+                    <button type="button" onclick="openZoomQris()" class="py-2.5 px-3 rounded-xl bg-white/10 hover:bg-white/20 border border-white/10 text-white text-xs font-bold flex items-center justify-center gap-1.5">
+                        <i class="fa-solid fa-magnifying-glass-plus text-zann-gold"></i> Perbesar
+                    </button>
+                    <button type="button" onclick="downloadQris()" class="py-2.5 px-3 rounded-xl bg-white/10 hover:bg-white/20 border border-white/10 text-white text-xs font-bold flex items-center justify-center gap-1.5">
+                        <i class="fa-solid fa-download text-zann-gold"></i> Download
+                    </button>
+                    <button type="button" onclick="downloadQris()" class="py-2.5 px-3 rounded-xl bg-white/10 hover:bg-white/20 border border-white/10 text-white text-xs font-bold flex items-center justify-center gap-1.5">
+                        <i class="fa-solid fa-floppy-disk text-emerald-400"></i> Simpan
+                    </button>
+                    <button type="button" onclick="copyNominal()" class="py-2.5 px-3 rounded-xl bg-white/10 hover:bg-white/20 border border-white/10 text-white text-xs font-bold flex items-center justify-center gap-1.5">
+                        <i class="fa-regular fa-copy text-zann-gold"></i> Salin Nominal
+                    </button>
+                </div>
+
+                <button type="button" onclick="scrollToUpload()" class="w-full py-3 rounded-xl btn-gold font-extrabold text-sm shadow-neon-gold flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-circle-check"></i> SAYA SUDAH BAYAR
+                </button>
+            </div>
+
+            <!-- ================= TUTORIAL PEMBAYARAN ================= -->
+            <div class="glass-card rounded-2xl p-4 space-y-2.5">
+                <h3 class="text-xs font-extrabold uppercase tracking-wider text-white flex items-center gap-2">
+                    <i class="fa-solid fa-list-ol text-zann-gold"></i> Petunjuk Pembayaran QRIS
+                </h3>
+                <ol class="text-xs text-gray-300 space-y-1.5 list-decimal list-inside leading-relaxed">
+                    <li>Buka aplikasi pembayaran yang mendukung QRIS (DANA, OVO, GoPay, ShopeePay, M-Banking).</li>
+                    <li>Pilih menu <strong>Scan QR</strong>.</li>
+                    <li>Scan QRIS <strong>ZANN MARKET</strong> di atas.</li>
+                    <li>Periksa nama merchant harus <strong>ZANN MARKET</strong> sebelum membayar.</li>
+                    <li>Masukkan nominal sesuai tagihan.</li>
+                    <li>Konfirmasi pembayaran &amp; tunggu transaksi berhasil.</li>
+                    <li><strong>Screenshot bukti pembayaran</strong> secara utuh.</li>
+                    <li>Kembali ke halaman <strong>ZannSturr</strong> ini.</li>
+                    <li>Upload bukti pembayaran pada formulir di bawah.</li>
+                    <li>Tunggu konfirmasi Admin untuk status <strong>LUNAS</strong>.</li>
+                </ol>
+            </div>
+
+            <!-- ================= PERINGATAN WAJIB UPLOAD & FORM BUKTI ================= -->
+            <div id="uploadSection" class="glass-card rounded-2xl p-4 space-y-4 border border-zann-red/50">
+                <div class="p-3 rounded-xl bg-zann-red/15 border border-zann-red/40 flex items-start gap-2.5">
+                    <i class="fa-solid fa-triangle-exclamation text-zann-gold text-lg mt-0.5"></i>
+                    <div class="text-xs leading-relaxed">
+                        <p class="font-black text-red-300 uppercase">WAJIB KIRIM BUKTI PEMBAYARAN!</p>
+                        <p class="text-gray-200 mt-0.5">Setelah melakukan pembayaran melalui QRIS, pengguna WAJIB mengirim screenshot bukti transfer. Pembayaran tidak akan diproses sebelum diverifikasi Admin.</p>
+                    </div>
+                </div>
+
+                <form id="proofForm" onsubmit="submitPaymentProof(event)" class="space-y-3">
+                    <div>
+                        <label class="block text-[11px] font-bold text-gray-300 mb-1">Nama Pembeli <span class="text-zann-red">*</span></label>
+                        <input id="inputBuyerName" type="text" required placeholder="Contoh: Raka Pratama"
+                               class="w-full px-3.5 py-2.5 rounded-xl bg-black/60 border border-white/15 text-xs text-white focus:outline-none focus:border-zann-gold">
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <div>
+                            <label class="block text-[11px] font-bold text-gray-300 mb-1">ID Transaksi</label>
+                            <input id="inputTxId" type="text" readonly class="w-full px-3 py-2.5 rounded-xl bg-white/5 border border-white/10 text-xs text-zann-gold font-bold">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-bold text-gray-300 mb-1">Metode</label>
+                            <input type="text" value="QRIS - ZANN MARKET" readonly class="w-full px-3 py-2.5 rounded-xl bg-white/5 border border-white/10 text-xs text-gray-300">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <div>
+                            <label class="block text-[11px] font-bold text-gray-300 mb-1">Produk</label>
+                            <input id="inputProductName" type="text" readonly class="w-full px-3 py-2.5 rounded-xl bg-white/5 border border-white/10 text-xs text-white">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-bold text-gray-300 mb-1">Nominal Tagihan</label>
+                            <input id="inputAmount" type="text" readonly class="w-full px-3 py-2.5 rounded-xl bg-white/5 border border-white/10 text-xs text-zann-gold font-bold">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-[11px] font-bold text-gray-300 mb-1">Tanggal &amp; Waktu Pembayaran</label>
+                        <input id="inputDateTime" type="text" readonly class="w-full px-3 py-2.5 rounded-xl bg-white/5 border border-white/10 text-xs text-gray-300">
+                    </div>
+
+                    <!-- Format Khusus Jasa Rekber (Otomatis Muncul jika pilih Rekber) -->
+                    <div id="rekberFields" class="hidden space-y-2.5 p-3 rounded-xl bg-zann-gold/10 border border-zann-gold/35">
+                        <p class="text-[11px] font-extrabold text-zann-gold uppercase flex items-center gap-1.5">
+                            <i class="fa-solid fa-handshake"></i> Format Trade Khusus Jasa Rekber
+                        </p>
+                        <div>
+                            <label class="block text-[10px] font-bold text-gray-300 mb-1">Trade Apa? <span class="text-zann-red">*</span></label>
+                            <input id="rekberTradeItem" type="text" placeholder="Contoh: Akun MLBB / Item / Jasa"
+                                   class="w-full px-3 py-2 rounded-lg bg-black/60 border border-white/15 text-xs text-white focus:outline-none focus:border-zann-gold">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-gray-300 mb-1">Siapa yang Bayar Fee? <span class="text-zann-red">*</span></label>
+                            <select id="rekberFeePayer" class="w-full px-3 py-2 rounded-lg bg-black/60 border border-white/15 text-xs text-white focus:outline-none focus:border-zann-gold">
+                                <option value="Buyer (Pembeli)">Buyer (Pembeli)</option>
+                                <option value="Seller (Penjual)">Seller (Penjual)</option>
+                                <option value="Split Fee (Bagi Dua)">Split Fee (Bagi Dua)</option>
+                            </select>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <input id="rekberParty1" type="text" placeholder="Kontak Pihak 1 (Buyer)"
+                                   class="w-full px-3 py-2 rounded-lg bg-black/60 border border-white/15 text-xs text-white focus:outline-none focus:border-zann-gold">
+                            <input id="rekberParty2" type="text" placeholder="Kontak Pihak 2 (Seller)"
+                                   class="w-full px-3 py-2 rounded-lg bg-black/60 border border-white/15 text-xs text-white focus:outline-none focus:border-zann-gold">
+                        </div>
+                    </div>
+
+                    <!-- Upload Foto Bukti -->
+                    <div>
+                        <label class="block text-[11px] font-bold text-gray-300 mb-1.5">Foto Bukti Transfer (JPG/PNG) <span class="text-zann-red">*</span></label>
+                        <div class="flex gap-2">
+                            <label class="flex-1 cursor-pointer py-2.5 px-3 rounded-xl bg-white/10 hover:bg-white/20 border border-dashed border-zann-gold/50 text-center text-xs font-bold text-white flex items-center justify-center gap-1.5">
+                                <i class="fa-solid fa-image text-zann-gold"></i> Pilih dari Galeri
+                                <input id="proofFileInput" type="file" accept="image/jpeg,image/jpg,image/png" class="hidden" onchange="handleProofFile(this)">
+                            </label>
+                            <label class="flex-1 cursor-pointer py-2.5 px-3 rounded-xl bg-white/10 hover:bg-white/20 border border-dashed border-white/30 text-center text-xs font-bold text-white flex items-center justify-center gap-1.5">
+                                <i class="fa-solid fa-camera text-emerald-400"></i> Kamera
+                                <input id="proofCamInput" type="file" accept="image/*" capture="environment" class="hidden" onchange="handleProofFile(this)">
+                            </label>
+                        </div>
+                        <div id="proofPreviewWrap" class="hidden mt-3 rounded-xl overflow-hidden border border-white/15 bg-black/60 p-2 space-y-2">
+                            <img id="proofPreviewImg" src="" alt="Preview Bukti" class="w-full max-h-64 object-contain rounded-lg">
+                            <div class="flex gap-2">
+                                <button type="button" onclick="clearProofFile()" class="w-full py-1.5 rounded-lg bg-zann-red/20 text-red-300 text-xs font-bold border border-zann-red/40">
+                                    <i class="fa-solid fa-trash mr-1"></i> Hapus / Ganti Foto
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-[11px] font-bold text-gray-300 mb-1">Catatan Tambahan (Opsional)</label>
+                        <textarea id="inputNotes" rows="2" placeholder="Contoh: ID game / nickname / catatan pesanan"
+                                  class="w-full px-3.5 py-2 rounded-xl bg-black/60 border border-white/15 text-xs text-white focus:outline-none focus:border-zann-gold"></textarea>
+                    </div>
+
+                    <button type="submit" class="w-full py-3.5 rounded-xl btn-red font-extrabold text-sm shadow-neon-red flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-paper-plane"></i> KIRIM BUKTI PEMBAYARAN
+                    </button>
+                </form>
+            </div>
+
+            <!-- Footer Kontak Resmi -->
+            <footer class="glass-card rounded-2xl p-4 text-center space-y-2">
+                <p class="text-[10px] font-bold uppercase tracking-wider text-zann-gold">Kontak Resmi ZannSturr</p>
+                <div class="flex flex-wrap items-center justify-center gap-3 text-xs">
+                    <a href="https://wa.me/16727135234?text=halo%20min%20mau%20beli%20rw%2Fvip" target="_blank" rel="noopener noreferrer" class="text-emerald-400 font-bold hover:underline flex items-center gap-1">
+                        <i class="fa-brands fa-whatsapp"></i> +1 (672) 713-5234
+                    </a>
+                    <span class="text-gray-600">•</span>
+                    <span class="text-gray-300 font-semibold flex items-center gap-1">
+                        <i class="fa-brands fa-tiktok text-white"></i> @inizannbknjan
+                    </span>
+                </div>
+            </footer>
+        </section>
+
+        <!-- ==================== TAB 2: RIWAYAT TRANSAKSI ==================== -->
+        <section id="tab-history" class="hidden space-y-4 animate-fade-in">
+            <div class="glass-card rounded-2xl p-4">
+                <div class="flex items-start justify-between gap-2">
+                    <div>
+                        <h2 class="text-base font-black text-white flex items-center gap-2">
+                            <i class="fa-solid fa-clock-rotate-left text-zann-gold"></i> Riwayat Transaksi
+                        </h2>
+                        <p class="text-xs text-gray-400 mt-0.5">Toko: <strong class="text-zann-gold">ZannSturr</strong> • Setiap pembeli punya riwayat &amp; ID transaksi sendiri.</p>
+                    </div>
+                    <div class="text-right shrink-0">
+                        <p class="text-[10px] text-gray-400 uppercase font-bold">Sudah Beli di Zann</p>
+                        <p id="zannBuyerCountDisplay" class="text-sm font-black text-zann-gold">0 Orang</p>
+                    </div>
+                </div>
+                <div class="flex flex-wrap items-center justify-between gap-2 mt-3 pt-3 border-t border-white/10 text-[11px]">
+                    <div class="flex gap-1.5">
+                        <button type="button" id="histFilterMine" onclick="setHistoryFilter('mine')" class="px-2.5 py-1 rounded-lg bg-zann-gold text-black font-bold">Milik Saya</button>
+                        <button type="button" id="histFilterAll" onclick="setHistoryFilter('all')" class="px-2.5 py-1 rounded-lg bg-white/10 text-gray-300 font-bold">Semua Riwayat</button>
+                    </div>
+                    <p id="activeBuyerTag" class="text-gray-400">Pembeli: <span class="text-white font-bold">-</span></p>
+                </div>
+            </div>
+            <div id="historyList" class="space-y-2.5"></div>
+        </section>
+
+        <!-- ==================== TAB 3: CEK KEASLIAN BUKTI ==================== -->
+        <section id="tab-verify" class="hidden space-y-4 animate-fade-in">
+            <div class="glass-card rounded-2xl p-4 space-y-3">
+                <h2 class="text-base font-black text-white flex items-center gap-2">
+                    <i class="fa-solid fa-shield-halved text-zann-gold"></i> Cek Keaslian Bukti Pembayaran
+                </h2>
+                <p class="text-xs text-gray-400">Masukkan ID Transaksi (contoh: <code class="text-zann-gold">ZS-...</code>) atau ID Verifikasi untuk mengecek status resmi.</p>
+                <div class="flex gap-2">
+                    <input id="verifyInput" type="text" placeholder="Masukkan ID Transaksi / Verifikasi"
+                           class="flex-1 px-3.5 py-2.5 rounded-xl bg-black/60 border border-white/15 text-xs text-white focus:outline-none focus:border-zann-gold">
+                    <button type="button" onclick="checkReceiptValidity()" class="btn-gold px-4 py-2.5 rounded-xl font-extrabold text-xs">
+                        Cek Status
+                    </button>
+                </div>
+                <div id="verifyResult" class="hidden pt-2"></div>
+            </div>
+        </section>
+
+        <!-- ==================== TAB 4: MODE ADMIN ==================== -->
+        <section id="tab-admin" class="hidden space-y-4 animate-fade-in">
+            <!-- Form Login Admin (Terkunci Ketat) -->
+            <div id="adminLoginCard" class="glass-card rounded-2xl p-6 max-w-sm mx-auto text-center space-y-4 border border-zann-red/40">
+                <div class="w-14 h-14 rounded-2xl bg-zann-red/20 border border-zann-red/40 text-zann-red flex items-center justify-center mx-auto text-2xl">
+                    <i class="fa-solid fa-user-shield"></i>
+                </div>
+                <div>
+                    <h2 class="text-lg font-black text-white">Mode Admin Terkunci</h2>
+                    <p class="text-xs text-gray-400 mt-1">Hanya Admin yang mengetahui kata sandi yang dapat mengakses panel ini.</p>
+                </div>
+                <form onsubmit="loginAdmin(event)" class="space-y-3">
+                    <input id="adminPasswordInput" type="password" required placeholder="Masukkan kata sandi admin"
+                           class="w-full px-4 py-3 rounded-xl bg-black/60 border border-white/15 text-xs text-white text-center focus:outline-none focus:border-zann-gold">
+                    <button type="submit" class="w-full py-3 rounded-xl btn-gold font-extrabold text-xs shadow-neon-gold">
+                        <i class="fa-solid fa-lock-open mr-1"></i> MASUK PANEL ADMIN
+                    </button>
+                </form>
+            </div>
+
+            <!-- Dashboard Admin (Tersembunyi sebelum Login) -->
+            <div id="adminDashboard" class="hidden space-y-4">
+                <div class="glass-card rounded-2xl p-4 flex flex-wrap items-center justify-between gap-2 border border-zann-gold/40">
+                    <div>
+                        <p class="text-[10px] font-bold text-zann-gold uppercase">Panel Verifikasi Resmi</p>
+                        <h2 class="text-base font-black text-white">Admin ZannSturr</h2>
+                    </div>
+                    <button type="button" onclick="logoutAdmin()" class="px-3 py-1.5 rounded-lg bg-zann-red/20 hover:bg-zann-red/35 border border-zann-red/40 text-xs font-bold text-red-200 transition">
+                        <i class="fa-solid fa-lock mr-1"></i> Kunci / Logout Admin
+                    </button>
+                </div>
+
+                <!-- Pintasan Cepat Admin -->
+                <div class="glass-card rounded-2xl p-3.5 border border-zann-gold/30 flex flex-wrap items-center justify-between gap-2">
+                    <p class="text-[11px] text-gray-300 font-semibold flex items-center gap-1.5">
+                        <i class="fa-solid fa-bolt text-zann-gold"></i> Ada yang tanya QRIS atau Contoh Bukti?
+                    </p>
+                    <button type="button" onclick="document.getElementById('assetSettingsCard').scrollIntoView({ behavior: 'smooth' })"
+                            class="px-2.5 py-1.5 rounded-lg bg-zann-gold/15 hover:bg-zann-gold/25 border border-zann-gold/40 text-zann-gold text-[10px] font-bold">
+                        <i class="fa-solid fa-qrcode mr-1"></i> Tambah / Update QRIS &amp; Bukti
+                    </button>
+                </div>
+
+                <!-- Kontrol Kuota RW 5K -->
+                <div class="glass-card rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <p class="text-xs font-extrabold text-white">Kuota Jual RW 5K (Maks 5 Orang)</p>
+                        <p id="adminRwStatus" class="text-[11px] text-zann-gold font-bold">Terpakai: 0 / 5</p>
+                    </div>
+                    <div class="flex gap-2">
+                        <button type="button" onclick="adjustRwQuota(-1)" class="px-2.5 py-1.5 rounded-lg bg-white/10 text-xs font-bold text-white">-1</button>
+                        <button type="button" onclick="adjustRwQuota(1)" class="px-2.5 py-1.5 rounded-lg bg-white/10 text-xs font-bold text-white">+1</button>
+                        <button type="button" onclick="resetRwQuota()" class="px-2.5 py-1.5 rounded-lg bg-zann-red/20 border border-zann-red/40 text-xs font-bold text-red-300">Reset 0</button>
+                    </div>
+                </div>
+
+                <!-- Kontrol Jumlah Sudah Beli di Zann -->
+                <div class="glass-card rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <p class="text-xs font-extrabold text-white">Total Sudah Beli di ZannSturr</p>
+                        <p id="adminBuyerCountStatus" class="text-[11px] text-emerald-400 font-bold">0 Orang</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button type="button" onclick="adjustZannBuyerCount(-1)" class="px-2.5 py-1.5 rounded-lg bg-white/10 text-xs font-bold text-white">-1</button>
+                        <button type="button" onclick="adjustZannBuyerCount(1)" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-xs font-bold text-white">+1</button>
+                        <input id="adminBuyerCountInput" type="number" min="0" placeholder="Set" class="w-16 px-2 py-1 rounded-lg bg-black border border-white/20 text-xs text-white text-center">
+                        <button type="button" onclick="setZannBuyerCountFromInput()" class="px-2.5 py-1.5 rounded-lg btn-gold text-xs font-extrabold">Set</button>
+                    </div>
+                </div>
+
+                <!-- Pengaturan Aset Pembayaran Global (Permanen / Per Jam) -->
+                <div id="assetSettingsCard" class="glass-gold rounded-2xl p-4 space-y-4">
+                    <div>
+                        <h3 class="text-sm font-black text-white flex items-center gap-2">
+                            <i class="fa-solid fa-cloud-arrow-up text-zann-gold"></i> Pengaturan Aset Pembayaran Global
+                        </h3>
+                        <p class="text-[11px] text-gray-300 mt-0.5">Gambar QRIS &amp; Contoh Bukti Transfer yang disimpan di sini akan tampil untuk semua pengunjung dengan batas waktu <strong>Permanen / Per Jam</strong>.</p>
+                    </div>
+
+                    <!-- Aset 1: QRIS ZANN MARKET -->
+                    <div class="bg-black/50 rounded-xl p-3 border border-white/10 space-y-2.5">
+                        <div class="flex items-center justify-between gap-2">
+                            <p class="text-xs font-extrabold text-white">1. QRIS Resmi (ZANN MARKET)</p>
+                            <span id="qrisStatusBadge" class="px-2 py-0.5 rounded bg-white/10 text-[9px] font-bold text-gray-300">Belum Diunggah</span>
+                        </div>
+                        <input id="adminQrisInput" type="file" accept="image/*" onchange="handleAdminAssetFile(this, 'qris')"
+                               class="w-full text-[11px] text-gray-300 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-zann-gold file:text-black file:font-bold">
+                        <div class="flex flex-wrap items-center gap-2 text-[10px]">
+                            <button type="button" onclick="setAssetDurationMode('qris','permanent')" id="qrisModePerm" class="px-2.5 py-1 rounded-lg bg-zann-gold text-black font-bold">Permanen</button>
+                            <button type="button" onclick="setAssetDurationMode('qris','hours')" id="qrisModeHours" class="px-2.5 py-1 rounded-lg bg-white/10 text-gray-300 font-bold">Per Jam</button>
+                            <div id="qrisHoursBox" class="hidden flex items-center gap-1.5">
+                                <input id="qrisHoursInput" type="number" min="1" max="720" value="6" class="w-16 px-2 py-1 rounded-lg bg-black border border-white/20 text-white text-center font-bold">
+                                <span class="text-gray-400">Jam</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Aset 2: Contoh Bukti Transfer -->
+                    <div class="bg-black/50 rounded-xl p-3 border border-white/10 space-y-2.5">
+                        <div class="flex items-center justify-between gap-2">
+                            <p class="text-xs font-extrabold text-white">2. Contoh Bukti Transfer</p>
+                            <span id="guideStatusBadge" class="px-2 py-0.5 rounded bg-white/10 text-[9px] font-bold text-gray-300">Belum Diunggah</span>
+                        </div>
+                        <input id="adminGuideInput" type="file" accept="image/*" onchange="handleAdminAssetFile(this, 'guide')"
+                               class="w-full text-[11px] text-gray-300 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-emerald-500 file:text-black file:font-bold">
+                        <div class="flex flex-wrap items-center gap-2 text-[10px]">
+                            <button type="button" onclick="setAssetDurationMode('guide','permanent')" id="guideModePerm" class="px-2.5 py-1 rounded-lg bg-zann-gold text-black font-bold">Permanen</button>
+                            <button type="button" onclick="setAssetDurationMode('guide','hours')" id="guideModeHours" class="px-2.5 py-1 rounded-lg bg-white/10 text-gray-300 font-bold">Per Jam</button>
+                            <div id="guideHoursBox" class="hidden flex items-center gap-1.5">
+                                <input id="guideHoursInput" type="number" min="1" max="720" value="6" class="w-16 px-2 py-1 rounded-lg bg-black border border-white/20 text-white text-center font-bold">
+                                <span class="text-gray-400">Jam</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <button type="button" onclick="saveAdminAssets()" class="w-full py-3 rounded-xl btn-gold font-extrabold text-xs shadow-neon-gold">
+                        <i class="fa-solid fa-cloud-arrow-up mr-1"></i> SIMPAN KE SEMUA PENGUNJUNG
+                    </button>
+                </div>
+
+                <!-- Daftar Verifikasi Transaksi -->
+                <div class="space-y-2.5">
+                    <h3 class="text-sm font-black text-white flex items-center gap-2">
+                        <i class="fa-solid fa-clipboard-check text-zann-gold"></i> Daftar Bukti Pembayaran Masuk
+                    </h3>
+                    <div id="adminTxList" class="space-y-2.5"></div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- ======================== ANDROID BOTTOM NAVIGATION ======================== -->
+    <nav class="fixed bottom-0 left-0 right-0 z-40 glass-card border-t border-white/10 px-2 py-2 no-print">
+        <div class="max-w-3xl mx-auto grid grid-cols-4 gap-1">
+            <button type="button" onclick="switchTab('pay')" id="nav-pay" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-zann-gold bg-white/5">
+                <i class="fa-solid fa-qrcode text-base"></i>
+                <span class="text-[10px] font-bold mt-1">Pembayaran</span>
+            </button>
+            <button type="button" onclick="switchTab('history')" id="nav-history" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-gray-400">
+                <i class="fa-solid fa-clock-rotate-left text-base"></i>
+                <span class="text-[10px] font-bold mt-1">Riwayat</span>
+            </button>
+            <button type="button" onclick="switchTab('verify')" id="nav-verify" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-gray-400">
+                <i class="fa-solid fa-shield-halved text-base"></i>
+                <span class="text-[10px] font-bold mt-1">Cek Bukti</span>
+            </button>
+            <button type="button" onclick="switchTab('admin')" id="nav-admin" class="nav-btn relative flex flex-col items-center justify-center py-1.5 rounded-xl text-gray-400">
+                <i class="fa-solid fa-user-shield text-base"></i>
+                <span class="text-[10px] font-bold mt-1">Admin</span>
+                <span id="adminPendingBadge" class="hidden absolute top-1 right-4 w-4 h-4 rounded-full bg-zann-red text-white text-[9px] font-black flex items-center justify-center">0</span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- ======================== FLOATING ZANNBOT BUTTON ======================== -->
+    <button type="button" onclick="toggleZannBot()" id="zannBotFab"
+            class="fixed bottom-20 right-4 z-40 p-3.5 rounded-full btn-gold shadow-neon-gold flex items-center justify-center border border-yellow-200/50 no-print"
+            aria-label="Buka ZannBot">
+        <i class="fa-solid fa-robot text-xl text-black"></i>
+        <span class="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-emerald-400 border-2 border-zann-black animate-pulse"></span>
+    </button>
+
+    <!-- ======================== ZANNBOT MODAL (CHAT LOKAL TANPA API) ======================== -->
+    <div id="zannBotModal" class="fixed inset-0 z-50 hidden flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm p-2 sm:p-4 no-print">
+        <div class="glass-card border border-zann-gold/40 rounded-3xl w-full max-w-md h-[82vh] max-h-[620px] flex flex-col overflow-hidden shadow-2xl animate-fade-in">
+            <div class="bg-black/60 border-b border-white/10 px-4 py-3 flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-zann-gold/20 border border-zann-gold/40 text-zann-gold flex items-center justify-center">
+                        <i class="fa-solid fa-robot text-base"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-sm font-extrabold text-white leading-tight flex items-center gap-1.5">
+                            ZannBot <span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 text-[9px] font-bold">ONLINE</span>
+                        </h3>
+                        <p class="text-[10px] text-gray-400">Asisten Otomatis ZannSturr (Tanpa API)</p>
+                    </div>
+                </div>
+                <button type="button" onclick="toggleZannBot()" class="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-gray-300 flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div id="zannBotMessages" class="flex-1 overflow-y-auto p-3.5 space-y-3 bg-black/30"></div>
+            <div class="px-3 py-2 bg-black/50 border-t border-white/5 flex gap-1.5 overflow-x-auto">
+                <button type="button" onclick="askZannBot('qris')" class="shrink-0 px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-[10px] font-bold text-zann-gold border border-zann-gold/30">QRIS</button>
+                <button type="button" onclick="askZannBot('contoh bukti')" class="shrink-0 px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-[10px] font-bold text-emerald-300 border border-emerald-500/30">Contoh Bukti</button>
+                <button type="button" onclick="askZannBot('produk dan harga')" class="shrink-0 px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-[10px] font-bold text-gray-200 border border-white/10">Produk &amp; Harga</button>
+                <button type="button" onclick="askZannBot('zannrw')" class="shrink-0 px-2.5 py-1 rounded-full bg-red-600/30 hover:bg-red-600/50 text-[10px] font-bold text-red-200 border border-red-500/40">ZannRW</button>
+                <button type="button" onclick="askZannBot('cara bayar')" class="shrink-0 px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-[10px] font-bold text-gray-200 border border-white/10">Cara Bayar</button>
+                <button type="button" onclick="askZannBot('cek kuota rw 5k')" class="shrink-0 px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-[10px] font-bold text-gray-200 border border-white/10">Kuota RW 5K</button>
+                <button type="button" onclick="askZannBot('kontak admin')" class="shrink-0 px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-[10px] font-bold text-gray-200 border border-white/10">Kontak Admin</button>
+            </div>
+            <form onsubmit="handleZannBotSubmit(event)" class="p-3 bg-black/70 border-t border-white/10 flex gap-2">
+                <input id="zannBotInput" type="text" placeholder="Tanya apa saja tentang ZannSturr..."
+                       class="flex-1 px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/15 text-xs text-white focus:outline-none focus:border-zann-gold">
+                <button type="submit" class="btn-gold px-4 py-2.5 rounded-xl font-extrabold text-xs flex items-center justify-center">
+                    <i class="fa-solid fa-paper-plane"></i>
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ======================== MODAL 1: CONTOH BUKTI TRANSFER ======================== -->
+    <div id="guideModal" class="fixed inset-0 z-50 hidden flex items-center justify-center bg-black/85 backdrop-blur-sm p-4 no-print">
+        <div class="glass-card border border-zann-gold/40 rounded-3xl max-w-md w-full p-5 space-y-3.5 max-h-[90vh] overflow-y-auto">
+            <div class="text-center">
+                <span class="px-2.5 py-0.5 rounded-full bg-zann-red/20 text-red-300 text-[10px] font-extrabold uppercase">Panduan Wajib</span>
+                <h3 class="text-lg font-black text-white mt-1.5">CONTOH BUKTI TRANSFER</h3>
+                <p class="text-xs text-gray-400 mt-0.5">Bandingkan contoh benar dan salah berikut sebelum mengunggah.</p>
+            </div>
+            <div class="rounded-2xl overflow-hidden bg-white p-2 border border-white/20">
+                <img id="guideModalImg" src="" alt="Contoh Bukti Transfer" class="hidden w-full h-auto rounded-xl" onerror="handleGuideError(this)">
+                <div id="guideModalFallback" class="p-3 grid grid-cols-2 gap-2 text-[11px] text-gray-800">
+                    <div class="rounded-xl p-2.5 bg-red-50 border border-red-300 space-y-1">
+                        <p class="font-extrabold text-red-600">❌ SALAH</p>
+                        <p>• Terpotong / tidak utuh</p>
+                        <p>• Nominal tidak jelas</p>
+                        <p>• Diedit / dicoret</p>
+                    </div>
+                    <div class="rounded-xl p-2.5 bg-emerald-50 border border-emerald-300 space-y-1">
+                        <p class="font-extrabold text-emerald-600">✅ BENAR</p>
+                        <p>• Full screenshot utuh</p>
+                        <p>• Status: BERHASIL</p>
+                        <p>• Merchant sesuai</p>
+                    </div>
+                </div>
+            </div>
+            <ul class="text-xs text-gray-300 space-y-1.5">
+                <li><i class="fa-solid fa-circle-check text-emerald-400 mr-1.5"></i>Screenshot harus utuh, tidak dipotong.</li>
+                <li><i class="fa-solid fa-circle-check text-emerald-400 mr-1.5"></i>Nominal dan tanggal harus terbaca jelas.</li>
+                <li><i class="fa-solid fa-circle-check text-emerald-400 mr-1.5"></i>Status transaksi tertulis <strong>BERHASIL</strong>.</li>
+                <li><i class="fa-solid fa-circle-check text-emerald-400 mr-1.5"></i>Tanpa coretan, tempelan, atau hasil edit.</li>
+                <li><i class="fa-solid fa-circle-check text-emerald-400 mr-1.5"></i>Nama merchant dan nominal harus sesuai transaksi.</li>
+            </ul>
+            <button type="button" onclick="closeGuideModal()" class="w-full py-3 rounded-xl btn-gold font-extrabold text-sm">MENGERTI</button>
+        </div>
+    </div>
+
+    <!-- ======================== MODAL 2: ZOOM QRIS ======================== -->
+    <div id="zoomQrisModal" class="fixed inset-0 z-50 hidden flex items-center justify-center bg-black/90 p-4 no-print">
+        <div class="max-w-sm w-full space-y-3 text-center">
+            <div class="bg-white rounded-2xl p-3">
+                <img id="qrisZoomImg" src="" alt="QRIS ZANN MARKET" class="w-full h-auto rounded-xl">
+            </div>
+            <button type="button" onclick="document.getElementById('zoomQrisModal').classList.add('hidden')" class="px-6 py-2.5 rounded-xl bg-white/15 text-white text-xs font-bold">
+                Tutup
+            </button>
+        </div>
+    </div>
+
+    <!-- ======================== MODAL 3: ZOOM BUKTI ======================== -->
+    <div id="zoomProofModal" class="fixed inset-0 z-50 hidden flex items-center justify-center bg-black/90 p-4 no-print">
+        <div class="max-w-md w-full space-y-3 text-center">
+            <img id="zoomProofImg" src="" alt="Bukti Transfer" class="w-full max-h-[75vh] object-contain rounded-2xl border border-white/20 bg-black">
+            <button type="button" onclick="document.getElementById('zoomProofModal').classList.add('hidden')" class="px-6 py-2.5 rounded-xl bg-white/15 text-white text-xs font-bold">
+                Tutup
+            </button>
+        </div>
+    </div>
+
+    <!-- ======================== MODAL 4: BUKTI PEMBAYARAN DIGITAL (LUNAS) ======================== -->
+    <div id="receiptModal" class="fixed inset-0 z-50 hidden flex items-center justify-center bg-black/85 backdrop-blur-sm p-3 overflow-y-auto">
+        <div class="max-w-sm w-full space-y-3 my-auto">
+            <div id="digitalReceiptCard" class="rounded-3xl p-5 bg-gradient-to-b from-[#141418] to-[#080808] border-2 border-zann-gold shadow-neon-gold space-y-4">
+                <div class="text-center border-b border-zann-gold/30 pb-3">
+                    <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-zann-red to-zann-gold p-[2px] mx-auto mb-2">
+                        <div class="w-full h-full rounded-[10px] bg-black flex items-center justify-center font-black text-zann-gold text-sm">ZS</div>
+                    </div>
+                    <h3 class="text-base font-black text-white tracking-wider">BUKTI PEMBAYARAN</h3>
+                    <p class="text-[10px] text-zann-gold font-bold uppercase tracking-widest">ZannSturr • ZANN MARKET</p>
+                    <span class="inline-block mt-2 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 text-xs font-black">
+                        <i class="fa-solid fa-circle-check mr-1"></i> LUNAS
+                    </span>
+                </div>
+                <div id="receiptDetails" class="space-y-1.5 text-xs"></div>
+                <div class="flex flex-col items-center pt-2 border-t border-white/10">
+                    <div id="receiptQrCode" class="bg-white p-2 rounded-xl"></div>
+                    <p id="receiptVerifyText" class="text-[10px] text-gray-400 mt-1.5 font-mono"></p>
+                </div>
+            </div>
+            <div class="grid grid-cols-2 gap-2 no-print">
+                <button type="button" onclick="downloadReceiptPng()" class="py-2.5 rounded-xl btn-gold text-xs font-extrabold"><i class="fa-solid fa-image mr-1"></i> Download PNG</button>
+                <button type="button" onclick="window.print()" class="py-2.5 rounded-xl bg-white/15 text-white text-xs font-bold"><i class="fa-solid fa-print mr-1"></i> Cetak / PDF</button>
+            </div>
+            <a id="receiptZannRwBtn" href="https://zannn-rw.vercel.app/" target="_blank" rel="noopener noreferrer"
+               class="no-print w-full py-2.5 rounded-xl btn-red text-white text-xs font-extrabold flex items-center justify-center gap-2">
+                <i class="fa-solid fa-arrow-up-right-from-square"></i> Lanjut ke ZannRW
+            </a>
+            <a href="https://wa.me/16727135234?text=halo%20min%20mau%20beli%20rw%2Fvip" target="_blank" rel="noopener noreferrer"
+               class="no-print w-full py-2.5 rounded-xl bg-emerald-600/25 border border-emerald-500/50 text-emerald-300 text-xs font-bold flex items-center justify-center gap-2">
+                <i class="fa-brands fa-whatsapp"></i> Chat Admin WA (Beli RW / VIP)
+            </a>
+            <button type="button" onclick="document.getElementById('receiptModal').classList.add('hidden')" class="no-print w-full py-2 rounded-xl bg-white/10 text-gray-300 text-xs font-bold">
+                Tutup
+            </button>
+        </div>
+    </div>
+
+    <!-- ======================== MAIN APPLICATION SCRIPT ======================== -->
+    <script>
+        const ADMIN_PASS = 'ZannPwjur';
+        const ZANN_RW_URL = 'https://zannn-rw.vercel.app/';
+        const STORE_NAME = 'ZannSturr';
+        const PRODUCTS = [
+            { id: 'rank-epic-honor', name: 'Jasa Rank vs Bot (Epic - Honor)', price: 1000, icon: 'fa-gamepad', needsQueue: true },
+            { id: 'rank-glory', name: 'Jasa Rank vs Bot (Glory)', price: 2000, icon: 'fa-trophy', needsQueue: true },
+            { id: 'rekber', name: 'Jasa Rekber (All Fee)', price: 1000, icon: 'fa-handshake', needsQueue: true, isRekber: true },
+            { id: 'rw-10k', name: 'Jual RW (10K Permanen)', price: 10000, icon: 'fa-crown' },
+            { id: 'rw-5k', name: 'Jual RW (5K Permanen - 5 Orang)', price: 5000, icon: 'fa-bolt', isRw5k: true }
+        ];
+
+        const state = {
+            selectedProductId: 'rank-epic-honor',
+            txId: '',
+            buyerKey: '',
+            buyerProfileName: '',
+            historyFilter: 'mine',
+            zannBuyerCount: 0,
+            proofDataUrl: null,
+            transactions: [],
+            rw5kUsed: 0,
+            isAdminLoggedIn: false,
+            officialQrisUrl: '',
+            officialGuideUrl: '',
+            pendingQrisUrl: '',
+            pendingGuideUrl: '',
+            qrisMeta: { mode: 'permanent', hours: 0, expiresAt: null },
+            guideMeta: { mode: 'permanent', hours: 0, expiresAt: null },
+            activeReceiptTxId: ''
+        };
+
+        function ensureBuyerKey() {
+            let key = localStorage.getItem('zannsturr_buyer_key');
+            if (!key) {
+                key = 'BUYER-' + Math.random().toString(36).substring(2, 10).toUpperCase();
+                localStorage.setItem('zannsturr_buyer_key', key);
+            }
+            state.buyerKey = key;
+            const savedName = localStorage.getItem('zannsturr_buyer_name') || '';
+            state.buyerProfileName = savedName;
+            const input = document.getElementById('inputBuyerName');
+            if (input && savedName && !input.value) input.value = savedName;
+            updateBuyerCountUI();
+        }
+
+        function buildZannRwUrl(tx) {
+            const url = new URL(ZANN_RW_URL);
+            url.searchParams.set('store', STORE_NAME);
+            url.searchParams.set('status', 'LUNAS');
+            if (tx) {
+                url.searchParams.set('tx', tx.txId);
+                url.searchParams.set('buyer', tx.buyerName || '');
+            }
+            return url.toString();
+        }
+
+        function updateBuyerCountUI() {
+            const total = Math.max(state.zannBuyerCount || 0, state.transactions.filter(t => t.status === 'LUNAS').length);
+            const disp = document.getElementById('zannBuyerCountDisplay');
+            const adm = document.getElementById('adminBuyerCountStatus');
+            const tag = document.getElementById('activeBuyerTag');
+            if (disp) disp.textContent = `${total} Orang`;
+            if (adm) adm.textContent = `${total} Orang (Manual: ${state.zannBuyerCount || 0})`;
+            if (tag) tag.innerHTML = `Pembeli: <span class="text-white font-bold">${state.buyerProfileName || 'Belum diisi'}</span>`;
+        }
+
+        function setHistoryFilter(mode) {
+            state.historyFilter = mode;
+            const mineBtn = document.getElementById('histFilterMine');
+            const allBtn = document.getElementById('histFilterAll');
+            if (mineBtn && allBtn) {
+                mineBtn.className = mode === 'mine' ? 'px-2.5 py-1 rounded-lg bg-zann-gold text-black font-bold' : 'px-2.5 py-1 rounded-lg bg-white/10 text-gray-300 font-bold';
+                allBtn.className = mode === 'all' ? 'px-2.5 py-1 rounded-lg bg-zann-gold text-black font-bold' : 'px-2.5 py-1 rounded-lg bg-white/10 text-gray-300 font-bold';
+            }
+            renderHistory();
+        }
+
+        // ======================== HELPER ========================
+        function formatRupiah(n) {
+            return 'Rp ' + Number(n || 0).toLocaleString('id-ID');
+        }
+
+        function showToast(msg, type = 'info') {
+            const c = document.getElementById('toastContainer');
+            if (!c) return;
+            const colors = {
+                success: 'bg-emerald-950/95 border-emerald-500/60 text-emerald-200',
+                error: 'bg-red-950/95 border-red-500/60 text-red-200',
+                info: 'bg-zinc-900/95 border-zann-gold/60 text-zann-gold'
+            };
+            const el = document.createElement('div');
+            el.className = `px-4 py-2.5 rounded-xl border text-xs font-bold shadow-xl animate-fade-in ${colors[type] || colors.info}`;
+            el.textContent = msg;
+            c.appendChild(el);
+            setTimeout(() => el.remove(), 3200);
+        }
+
+        function copyTextFallback(text, okMsg = 'Berhasil disalin!') {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            document.body.appendChild(ta);
+            ta.select();
+            try {
+                document.execCommand('copy');
+                showToast(okMsg, 'success');
+            } catch (e) {
+                showToast('Gagal menyalin teks.', 'error');
+            }
+            ta.remove();
+        }
+
+        function isAssetExpired(meta) {
+            if (!meta || meta.mode === 'permanent' || !meta.expiresAt) return false;
+            return Date.now() > Number(meta.expiresAt);
+        }
+
+        function getAssetStatusText(url, meta) {
+            if (!url) return 'Belum Diunggah';
+            if (isAssetExpired(meta)) return 'KEDALUWARSA';
+            if (meta?.mode === 'permanent' || !meta?.expiresAt) return 'PERMANEN';
+            const ms = Number(meta.expiresAt) - Date.now();
+            const h = Math.floor(ms / 3600000);
+            const m = Math.floor((ms % 3600000) / 60000);
+            return `Aktif: ${h}j ${m}m`;
+        }
+
+        // ======================== NAVIGASI TAB ========================
+        function switchTab(tab) {
+            ['pay', 'history', 'verify', 'admin'].forEach(t => {
+                document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tab);
+                const btn = document.getElementById(`nav-${t}`);
+                btn.classList.toggle('text-zann-gold', t === tab);
+                btn.classList.toggle('bg-white/5', t === tab);
+                btn.classList.toggle('text-gray-400', t !== tab);
+            });
+            if (tab === 'history') renderHistory();
+            if (tab === 'admin' && state.isAdminLoggedIn) renderAdminTransactions();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        // ======================== PRODUK & TRANSAKSI ========================
+        function renderProducts() {
+            const grid = document.getElementById('productGrid');
+            if (!grid) return;
+            grid.innerHTML = '';
+            PRODUCTS.forEach(p => {
+                const rem = p.isRw5k ? Math.max(0, 5 - state.rw5kUsed) : null;
+                const isSold = p.isRw5k && rem === 0;
+                const isSelected = state.selectedProductId === p.id && !isSold;
+                const card = document.createElement('div');
+                card.onclick = () => { if (!isSold) selectProduct(p.id); };
+                card.className = `product-card text-left p-3.5 rounded-xl bg-black/50 border border-white/10 flex flex-col justify-between gap-2 ${isSelected ? 'selected' : ''} ${isSold ? 'sold' : 'cursor-pointer'}`;
+                card.innerHTML = `
+                    <div>
+                        <div class="flex items-start justify-between gap-2">
+                            <i class="fa-solid ${p.icon} text-zann-gold text-sm mt-0.5"></i>
+                            ${p.isRw5k
+                                ? `<span class="px-2 py-0.5 rounded-full text-[9px] font-black ${isSold ? 'bg-red-600 text-white' : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'}">${isSold ? 'SOLD' : `Sisa ${rem}/5`}</span>`
+                                : (p.needsQueue ? `<span class="px-2 py-0.5 rounded-full bg-zann-gold/15 text-zann-gold text-[9px] font-bold">Antrian</span>` : '')
+                            }
+                        </div>
+                        <p class="text-xs font-bold text-white mt-2 leading-snug">${p.name}</p>
+                        <p class="text-sm font-black text-zann-gold mt-1">${formatRupiah(p.price)}</p>
+                    </div>
+                    <button type="button" ${isSold ? 'disabled' : ''}
+                            onclick="event.stopPropagation(); buyProduct('${p.id}')"
+                            class="w-full py-2 px-3 rounded-lg text-[11px] font-extrabold flex items-center justify-center gap-1.5 ${isSold ? 'bg-white/10 text-gray-400 cursor-not-allowed' : 'btn-gold shadow-sm'}">
+                        <i class="fa-solid ${isSold ? 'fa-ban' : 'fa-qrcode'}"></i>
+                        ${isSold ? 'SOLD' : 'Beli Sekarang'}
+                    </button>
+                `;
+                grid.appendChild(card);
+            });
+            const adminRw = document.getElementById('adminRwStatus');
+            if (adminRw) adminRw.textContent = `Terpakai: ${state.rw5kUsed} / 5 (Sisa ${Math.max(0, 5 - state.rw5kUsed)})`;
+        }
+
+        function buyProduct(id) {
+            const p = PRODUCTS.find(x => x.id === id);
+            if (!p) return;
+            if (p.isRw5k && state.rw5kUsed >= 5) {
+                showToast('Paket Jual RW 5K sudah SOLD!', 'error');
+                return;
+            }
+            selectProduct(id);
+            const qrisEl = document.getElementById('qrisSection');
+            if (qrisEl) {
+                qrisEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                qrisEl.classList.add('ring-2', 'ring-zann-gold');
+                setTimeout(() => qrisEl.classList.remove('ring-2', 'ring-zann-gold'), 1800);
+            }
+            showToast(`Produk dipilih: ${p.name}. Silakan scan QRIS ZANN MARKET.`, 'info');
+        }
+
+        function selectProduct(id) {
+            const p = PRODUCTS.find(x => x.id === id);
+            if (!p) return;
+            if (p.isRw5k && state.rw5kUsed >= 5) {
+                showToast('Paket Jual RW 5K sudah SOLD!', 'error');
+                return;
+            }
+            state.selectedProductId = id;
+            renderProducts();
+            syncPaymentInfo();
+        }
+
+        function generateNewTxId() {
+            const d = new Date();
+            const ymd = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+            const rnd = Math.floor(1000 + Math.random() * 9000);
+            state.txId = `ZS-${ymd}-${rnd}`;
+            syncPaymentInfo();
+        }
+
+        function syncPaymentInfo() {
+            const p = PRODUCTS.find(x => x.id === state.selectedProductId) || PRODUCTS[0];
+            const nowStr = new Date().toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
+            document.getElementById('displayTxId').textContent = state.txId;
+            document.getElementById('displayDate').textContent = new Date().toLocaleDateString('id-ID', { dateStyle: 'medium' });
+            document.getElementById('displayProductName').textContent = p.name;
+            document.getElementById('displayAmount').textContent = formatRupiah(p.price);
+
+            document.getElementById('inputTxId').value = state.txId;
+            document.getElementById('inputProductName').value = p.name;
+            document.getElementById('inputAmount').value = formatRupiah(p.price);
+            document.getElementById('inputDateTime').value = nowStr;
+            document.getElementById('rekberFields').classList.toggle('hidden', !p.isRekber);
+        }
+
+        function copyNominal() {
+            const p = PRODUCTS.find(x => x.id === state.selectedProductId) || PRODUCTS[0];
+            copyTextFallback(String(p.price), `Nominal ${formatRupiah(p.price)} disalin!`);
+        }
+
+        function scrollToUpload() {
+            document.getElementById('uploadSection').scrollIntoView({ behavior: 'smooth' });
+        }
+
+        // ======================== ASET QRIS & PANDUAN ========================
+        function applyOfficialAssets() {
+            const qrisImg = document.getElementById('qrisMainImg');
+            const qrisFb = document.getElementById('qrisFallbackBox');
+            const qrisFbText = document.getElementById('qrisFallbackText');
+            const qrisZoom = document.getElementById('qrisZoomImg');
+            const qrisExpired = isAssetExpired(state.qrisMeta);
+
+            if (state.officialQrisUrl && !qrisExpired) {
+                qrisImg.src = state.officialQrisUrl;
+                qrisImg.classList.remove('hidden');
+                qrisFb.classList.add('hidden');
+                if (qrisZoom) qrisZoom.src = state.officialQrisUrl;
+            } else {
+                qrisImg.classList.add('hidden');
+                qrisFb.classList.remove('hidden');
+                qrisFbText.textContent = qrisExpired
+                    ? 'Masa aktif QRIS telah habis. Admin perlu memperbarui QRIS di Mode Admin.'
+                    : 'Admin belum mengunggah gambar QRIS resmi. Silakan login ke Mode Admin.';
+            }
+
+            const gInline = document.getElementById('guideInlineImg');
+            const gInlineFb = document.getElementById('guideInlineFallback');
+            const gModal = document.getElementById('guideModalImg');
+            const gModalFb = document.getElementById('guideModalFallback');
+            const guideExpired = isAssetExpired(state.guideMeta);
+
+            if (state.officialGuideUrl && !guideExpired) {
+                gInline.src = state.officialGuideUrl;
+                gInline.classList.remove('hidden');
+                gInlineFb.classList.add('hidden');
+                gModal.src = state.officialGuideUrl;
+                gModal.classList.remove('hidden');
+                gModalFb.classList.add('hidden');
+            } else {
+                gInline.classList.add('hidden');
+                gInlineFb.classList.remove('hidden');
+                gModal.classList.add('hidden');
+                gModalFb.classList.remove('hidden');
+            }
+
+            const qb = document.getElementById('qrisStatusBadge');
+            const gb = document.getElementById('guideStatusBadge');
+            if (qb) qb.textContent = getAssetStatusText(state.officialQrisUrl, state.qrisMeta);
+            if (gb) gb.textContent = getAssetStatusText(state.officialGuideUrl, state.guideMeta);
+        }
+
+        function handleQrisError() {
+            document.getElementById('qrisMainImg').classList.add('hidden');
+            document.getElementById('qrisFallbackBox').classList.remove('hidden');
+        }
+        function handleGuideError() {
+            document.getElementById('guideModalImg').classList.add('hidden');
+            document.getElementById('guideModalFallback').classList.remove('hidden');
+        }
+        function handleGuideInlineError() {
+            document.getElementById('guideInlineImg').classList.add('hidden');
+            document.getElementById('guideInlineFallback').classList.remove('hidden');
+        }
+
+        function openGuideModal() { document.getElementById('guideModal').classList.remove('hidden'); }
+        function closeGuideModal() { document.getElementById('guideModal').classList.add('hidden'); }
+
+        function openZoomQris() {
+            if (!state.officialQrisUrl || isAssetExpired(state.qrisMeta)) {
+                showToast('QRIS belum tersedia atau masa aktif habis.', 'error');
+                return;
+            }
+            document.getElementById('zoomQrisModal').classList.remove('hidden');
+        }
+
+        function downloadQris() {
+            if (!state.officialQrisUrl || isAssetExpired(state.qrisMeta)) {
+                showToast('QRIS belum tersedia atau masa aktif habis.', 'error');
+                return;
+            }
+            const a = document.createElement('a');
+            a.href = state.officialQrisUrl;
+            a.download = 'QRIS-ZANN-MARKET.jpg';
+            a.click();
+            showToast('QRIS ZANN MARKET diunduh!', 'success');
+        }
+
+        // ======================== UPLOAD BUKTI ========================
+        function compressImage(file, maxWidth = 900, quality = 0.78) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = e => {
+                    const img = new Image();
+                    img.onload = () => {
+                        const scale = Math.min(1, maxWidth / img.width);
+                        const canvas = document.createElement('canvas');
+                        canvas.width = img.width * scale;
+                        canvas.height = img.height * scale;
+                        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+                        resolve(canvas.toDataURL('image/jpeg', quality));
+                    };
+                    img.onerror = reject;
+                    img.src = e.target.result;
+                };
+                reader.onerror = reject;
+                reader.readAsDataURL(file);
+            });
+        }
+
+        async function handleProofFile(input) {
+            const file = input.files?.[0];
+            if (!file) return;
+            try {
+                state.proofDataUrl = await compressImage(file, 900, 0.8);
+                document.getElementById('proofPreviewImg').src = state.proofDataUrl;
+                document.getElementById('proofPreviewWrap').classList.remove('hidden');
+                showToast('Foto bukti siap dikirim!', 'success');
+            } catch (e) {
+                showToast('Gagal memuat foto bukti.', 'error');
+            }
+        }
+
+        function clearProofFile() {
+            state.proofDataUrl = null;
+            document.getElementById('proofFileInput').value = '';
+            document.getElementById('proofCamInput').value = '';
+            document.getElementById('proofPreviewWrap').classList.add('hidden');
+        }
+
+        async function submitPaymentProof(e) {
+            e.preventDefault();
+            if (!state.proofDataUrl) {
+                showToast('Wajib mengunggah foto bukti transfer!', 'error');
+                return;
+            }
+            const buyerName = document.getElementById('inputBuyerName').value.trim();
+            if (!buyerName) {
+                showToast('Wajib mengisi nama pembeli!', 'error');
+                return;
+            }
+            state.buyerProfileName = buyerName;
+            localStorage.setItem('zannsturr_buyer_name', buyerName);
+            const p = PRODUCTS.find(x => x.id === state.selectedProductId) || PRODUCTS[0];
+            if (p.isRw5k && state.rw5kUsed >= 5) {
+                showToast('Maaf, paket Jual RW 5K sudah SOLD!', 'error');
+                return;
+            }
+
+            let rekberData = null;
+            if (p.isRekber) {
+                const tradeItem = document.getElementById('rekberTradeItem').value.trim();
+                const feePayer = document.getElementById('rekberFeePayer').value;
+                if (!tradeItem) {
+                    showToast('Isi kolom "Trade Apa?" untuk Jasa Rekber!', 'error');
+                    return;
+                }
+                rekberData = {
+                    tradeItem,
+                    feePayer,
+                    party1: document.getElementById('rekberParty1').value.trim() || '-',
+                    party2: document.getElementById('rekberParty2').value.trim() || '-'
+                };
+            }
+
+            let queueNumber = '';
+            if (p.needsQueue) {
+                const qCount = state.transactions.filter(t => t.queueNumber).length + 1;
+                queueNumber = `#${String(qCount).padStart(2, '0')}`;
+            }
+
+            const tx = {
+                txId: state.txId,
+                verifyId: 'VER-' + Math.random().toString(36).substring(2, 8).toUpperCase(),
+                storeName: STORE_NAME,
+                buyerKey: state.buyerKey,
+                buyerName,
+                productId: p.id,
+                productName: p.name,
+                amount: p.price,
+                merchant: 'ZANN MARKET',
+                method: 'QRIS',
+                dateTime: document.getElementById('inputDateTime').value,
+                notes: document.getElementById('inputNotes').value.trim(),
+                proofUrl: state.proofDataUrl,
+                queueNumber,
+                rekberData,
+                status: 'MENUNGGU VERIFIKASI',
+                rejectReason: '',
+                createdAt: Date.now()
+            };
+
+            state.transactions.unshift(tx);
+            if (p.isRw5k) state.rw5kUsed = Math.min(5, state.rw5kUsed + 1);
+
+            if (window.saveTxToCloud) await window.saveTxToCloud(tx, state.rw5kUsed);
+            else saveLocalBackup();
+
+            showToast('Bukti pembayaran terkirim! Menunggu verifikasi Admin.', 'success');
+            document.getElementById('proofForm').reset();
+            document.getElementById('inputBuyerName').value = buyerName;
+            clearProofFile();
+            generateNewTxId();
+            renderProducts();
+            updatePendingBadge();
+            switchTab('history');
+        }
+
+        // ======================== RIWAYAT & STATUS ========================
+        function getStatusBadge(status) {
+            if (status === 'LUNAS') return `<span class="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[10px] font-black">LUNAS</span>`;
+            if (status === 'DITOLAK') return `<span class="px-2 py-0.5 rounded-full bg-red-500/20 border border-red-500/40 text-red-300 text-[10px] font-black">DITOLAK</span>`;
+            return `<span class="px-2 py-0.5 rounded-full bg-zann-gold/20 border border-zann-gold/40 text-zann-gold text-[10px] font-black">MENUNGGU VERIFIKASI</span>`;
+        }
+
+        function updatePendingBadge() {
+            const cnt = state.transactions.filter(t => t.status === 'MENUNGGU VERIFIKASI').length;
+            const b = document.getElementById('adminPendingBadge');
+            if (!b) return;
+            b.textContent = cnt;
+            b.classList.toggle('hidden', cnt === 0);
+        }
+
+        function renderHistory() {
+            const list = document.getElementById('historyList');
+            if (!list) return;
+            updateBuyerCountUI();
+            const items = state.historyFilter === 'mine'
+                ? state.transactions.filter(t => (t.buyerKey && t.buyerKey === state.buyerKey) || (state.buyerProfileName && t.buyerName && t.buyerName.toLowerCase() === state.buyerProfileName.toLowerCase()))
+                : state.transactions;
+            if (items.length === 0) {
+                list.innerHTML = `<div class="glass-card rounded-2xl p-6 text-center text-xs text-gray-400">Belum ada transaksi di toko <strong>ZannSturr</strong> untuk filter ini.</div>`;
+                return;
+            }
+            list.innerHTML = items.map(t => `
+                <div class="glass-card rounded-2xl p-3.5 space-y-2 border border-white/10">
+                    <div class="flex items-start justify-between gap-2">
+                        <div>
+                            <p class="text-[11px] font-mono text-zann-gold font-bold">${t.txId} <span class="ml-1 px-1.5 py-0.5 rounded bg-zann-gold/15 text-zann-gold text-[9px]">${t.storeName || STORE_NAME}</span> ${t.queueNumber ? `<span class="ml-1 px-1.5 py-0.5 rounded bg-white/10 text-white text-[9px]">Antrian ${t.queueNumber}</span>` : ''}</p>
+                            <p class="text-xs font-extrabold text-white mt-0.5">${t.productName}</p>
+                            <p class="text-[11px] text-gray-400">${t.buyerName} • ${t.dateTime}</p>
+                        </div>
+                        ${getStatusBadge(t.status)}
+                    </div>
+                    <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/5">
+                        <p class="text-sm font-black text-zann-gold">${formatRupiah(t.amount)}</p>
+                        ${t.status === 'LUNAS'
+                            ? `<div class="flex items-center gap-1.5">
+                                <button type="button" onclick="openReceiptModal('${t.txId}')" class="px-3 py-1.5 rounded-lg btn-gold text-[10px] font-extrabold"><i class="fa-solid fa-receipt mr-1"></i> Bukti Digital</button>
+                                <a href="${buildZannRwUrl(t)}" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg btn-red text-[10px] font-extrabold flex items-center gap-1"><i class="fa-solid fa-arrow-up-right-from-square"></i> ZannRW</a>
+                               </div>`
+                            : (t.rejectReason ? `<span class="text-[10px] text-red-300">Alasan: ${t.rejectReason}</span>` : `<span class="text-[10px] text-gray-400">Menunggu Admin</span>`)
+                        }
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // ======================== CEK BUKTI ========================
+        function checkReceiptValidity() {
+            const q = document.getElementById('verifyInput').value.trim().toLowerCase();
+            const res = document.getElementById('verifyResult');
+            res.classList.remove('hidden');
+            const tx = state.transactions.find(t => t.txId.toLowerCase() === q || (t.verifyId && t.verifyId.toLowerCase() === q));
+            if (!tx) {
+                res.innerHTML = `<div class="p-3 rounded-xl bg-red-950/50 border border-red-500/40 text-xs text-red-200 font-bold">TRANSAKSI TIDAK DITEMUKAN.</div>`;
+                return;
+            }
+            const label = tx.status === 'LUNAS' ? 'TRANSAKSI VALID (LUNAS)' : (tx.status === 'DITOLAK' ? 'TRANSAKSI DITOLAK' : 'TRANSAKSI MENUNGGU VERIFIKASI');
+            res.innerHTML = `
+                <div class="p-3.5 rounded-xl bg-black/60 border border-zann-gold/40 space-y-1.5 text-xs">
+                    <p class="font-black text-zann-gold">${label}</p>
+                    <p>ID: <span class="text-white font-mono">${tx.txId}</span></p>
+                    <p>Produk: <span class="text-white">${tx.productName}</span></p>
+                    <p>Nominal: <span class="text-zann-gold font-bold">${formatRupiah(tx.amount)}</span></p>
+                    ${tx.queueNumber ? `<p>No. Antrian: <span class="text-white font-bold">${tx.queueNumber}</span></p>` : ''}
+                </div>
+            `;
+        }
+
+        // ======================== ADMIN ========================
+        function loginAdmin(e) {
+            e.preventDefault();
+            const pw = document.getElementById('adminPasswordInput').value;
+            if (pw !== ADMIN_PASS) {
+                showToast('Kata sandi admin salah!', 'error');
+                return;
+            }
+            state.isAdminLoggedIn = true;
+            document.getElementById('adminPasswordInput').value = '';
+            document.getElementById('adminLoginCard').classList.add('hidden');
+            document.getElementById('adminDashboard').classList.remove('hidden');
+            renderAdminTransactions();
+            applyOfficialAssets();
+            showToast('Login Admin berhasil!', 'success');
+        }
+
+        function logoutAdmin() {
+            state.isAdminLoggedIn = false;
+            document.getElementById('adminDashboard').classList.add('hidden');
+            document.getElementById('adminLoginCard').classList.remove('hidden');
+            showToast('Panel Admin dikunci kembali.', 'info');
+        }
+
+        function setAssetDurationMode(type, mode) {
+            state[`${type}Meta`].mode = mode;
+            const isHours = mode === 'hours';
+            document.getElementById(`${type}HoursBox`).classList.toggle('hidden', !isHours);
+            document.getElementById(`${type}ModePerm`).className = isHours ? 'px-2.5 py-1 rounded-lg bg-white/10 text-gray-300 font-bold' : 'px-2.5 py-1 rounded-lg bg-zann-gold text-black font-bold';
+            document.getElementById(`${type}ModeHours`).className = isHours ? 'px-2.5 py-1 rounded-lg bg-zann-gold text-black font-bold' : 'px-2.5 py-1 rounded-lg bg-white/10 text-gray-300 font-bold';
+        }
+
+        async function handleAdminAssetFile(input, type) {
+            const file = input.files?.[0];
+            if (!file) return;
+            const dataUrl = await compressImage(file, type === 'qris' ? 1100 : 900, type === 'qris' ? 0.92 : 0.8);
+            if (type === 'qris') state.pendingQrisUrl = dataUrl;
+            else state.pendingGuideUrl = dataUrl;
+            showToast(`Gambar ${type === 'qris' ? 'QRIS' : 'Contoh Bukti'} siap disimpan!`, 'info');
+        }
+
+        async function saveAdminAssets() {
+            if (state.pendingQrisUrl) state.officialQrisUrl = state.pendingQrisUrl;
+            if (state.pendingGuideUrl) state.officialGuideUrl = state.pendingGuideUrl;
+
+            ['qris', 'guide'].forEach(t => {
+                const mode = state[`${t}Meta`].mode || 'permanent';
+                if (mode === 'hours') {
+                    const hrs = Math.max(1, Number(document.getElementById(`${t}HoursInput`).value) || 1);
+                    state[`${t}Meta`] = { mode: 'hours', hours: hrs, expiresAt: Date.now() + hrs * 3600000 };
+                } else {
+                    state[`${t}Meta`] = { mode: 'permanent', hours: 0, expiresAt: null };
+                }
+            });
+
+            state.pendingQrisUrl = '';
+            state.pendingGuideUrl = '';
+            if (window.saveZannAssetsToCloud) {
+                await window.saveZannAssetsToCloud({
+                    officialQrisUrl: state.officialQrisUrl,
+                    officialGuideUrl: state.officialGuideUrl,
+                    qrisMeta: state.qrisMeta,
+                    guideMeta: state.guideMeta
+                });
+            } else {
+                saveLocalBackup();
+            }
+            applyOfficialAssets();
+            showToast('Aset pembayaran berhasil disimpan untuk semua pengunjung!', 'success');
+        }
+
+        async function adjustRwQuota(delta) {
+            state.rw5kUsed = Math.max(0, Math.min(5, state.rw5kUsed + delta));
+            renderProducts();
+            if (window.saveQuotaToCloud) await window.saveQuotaToCloud(state.rw5kUsed);
+            else saveLocalBackup();
+        }
+        async function resetRwQuota() {
+            state.rw5kUsed = 0;
+            renderProducts();
+            if (window.saveQuotaToCloud) await window.saveQuotaToCloud(0);
+            else saveLocalBackup();
+            showToast('Kuota RW 5K direset ke 0/5.', 'success');
+        }
+
+        async function adjustZannBuyerCount(delta) {
+            state.zannBuyerCount = Math.max(0, (state.zannBuyerCount || 0) + delta);
+            updateBuyerCountUI();
+            if (window.saveBuyerCountToCloud) await window.saveBuyerCountToCloud(state.zannBuyerCount);
+            else saveLocalBackup();
+        }
+
+        async function setZannBuyerCountFromInput() {
+            const val = Math.max(0, Number(document.getElementById('adminBuyerCountInput').value) || 0);
+            state.zannBuyerCount = val;
+            updateBuyerCountUI();
+            if (window.saveBuyerCountToCloud) await window.saveBuyerCountToCloud(state.zannBuyerCount);
+            else saveLocalBackup();
+            showToast(`Jumlah pembeli ZannSturr diatur ke ${val} orang.`, 'success');
+        }
+
+        function renderAdminTransactions() {
+            const box = document.getElementById('adminTxList');
+            if (!box) return;
+            if (state.transactions.length === 0) {
+                box.innerHTML = `<div class="glass-card rounded-xl p-4 text-center text-xs text-gray-400">Belum ada bukti pembayaran masuk.</div>`;
+                return;
+            }
+            box.innerHTML = state.transactions.map(t => `
+                <div class="glass-card rounded-2xl p-3.5 space-y-2.5 border border-white/10">
+                    <div class="flex items-start justify-between gap-2">
+                        <div>
+                            <p class="text-[11px] font-mono text-zann-gold font-bold">${t.txId} ${t.queueNumber ? `• Antrian ${t.queueNumber}` : ''}</p>
+                            <p class="text-xs font-extrabold text-white">${t.productName} — ${formatRupiah(t.amount)}</p>
+                            <p class="text-[11px] text-gray-400">Pembeli: <strong class="text-white">${t.buyerName}</strong> • ${t.dateTime}</p>
+                        </div>
+                        ${getStatusBadge(t.status)}
+                    </div>
+                    ${t.rekberData ? `<div class="p-2 rounded-lg bg-zann-gold/10 border border-zann-gold/30 text-[10px] text-gray-200"><b>Rekber:</b> ${t.rekberData.tradeItem} | Fee: ${t.rekberData.feePayer} | P1: ${t.rekberData.party1} | P2: ${t.rekberData.party2}</div>` : ''}
+                    ${t.proofUrl ? `<button type="button" onclick="openZoomProof('${t.txId}')" class="px-3 py-1.5 rounded-lg bg-white/10 text-[11px] font-bold text-white"><i class="fa-solid fa-image text-zann-gold mr-1"></i> Lihat Foto Bukti</button>` : ''}
+                    <div class="flex gap-2 pt-1">
+                        <button type="button" onclick="verifyTx('${t.txId}', 'LUNAS')" class="flex-1 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold"><i class="fa-solid fa-check mr-1"></i> Setujui (LUNAS)</button>
+                        <button type="button" onclick="verifyTx('${t.txId}', 'DITOLAK')" class="flex-1 py-2 rounded-lg bg-zann-red hover:bg-red-500 text-white text-xs font-extrabold"><i class="fa-solid fa-xmark mr-1"></i> Tolak</button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function openZoomProof(txId) {
+            const tx = state.transactions.find(t => t.txId === txId);
+            if (!tx || !tx.proofUrl) return;
+            document.getElementById('zoomProofImg').src = tx.proofUrl;
+            document.getElementById('zoomProofModal').classList.remove('hidden');
+        }
+
+        async function verifyTx(txId, status) {
+            const tx = state.transactions.find(t => t.txId === txId);
+            if (!tx) return;
+            tx.status = status;
+            if (status === 'DITOLAK') {
+                tx.rejectReason = 'Nominal / bukti tidak sesuai';
+            } else {
+                tx.rejectReason = '';
+            }
+            if (window.saveTxToCloud) await window.saveTxToCloud(tx, state.rw5kUsed);
+            else saveLocalBackup();
+            renderAdminTransactions();
+            renderHistory();
+            updatePendingBadge();
+            showToast(`Transaksi ${txId} diperbarui menjadi ${status}.`, status === 'LUNAS' ? 'success' : 'error');
+        }
+
+        // ======================== BUKTI DIGITAL ========================
+        function openReceiptModal(txId) {
+            const tx = state.transactions.find(t => t.txId === txId);
+            if (!tx || tx.status !== 'LUNAS') return;
+            state.activeReceiptTxId = tx.txId;
+            document.getElementById('receiptDetails').innerHTML = `
+                <div class="flex justify-between"><span class="text-gray-400">No. Transaksi</span><span class="font-mono text-white font-bold">${tx.txId}</span></div>
+                <div class="flex justify-between"><span class="text-gray-400">Toko</span><span class="text-zann-gold font-bold">${tx.storeName || STORE_NAME}</span></div>
+                <div class="flex justify-between"><span class="text-gray-400">Pembeli</span><span class="text-white font-bold">${tx.buyerName}</span></div>
+                <div class="flex justify-between"><span class="text-gray-400">Produk</span><span class="text-white font-bold text-right">${tx.productName}</span></div>
+                ${tx.queueNumber ? `<div class="flex justify-between"><span class="text-gray-400">No. Antrian</span><span class="text-zann-gold font-bold">${tx.queueNumber}</span></div>` : ''}
+                <div class="flex justify-between"><span class="text-gray-400">Merchant</span><span class="text-white font-bold">ZANN MARKET</span></div>
+                <div class="flex justify-between"><span class="text-gray-400">Tanggal</span><span class="text-white">${tx.dateTime}</span></div>
+                <div class="flex justify-between pt-1.5 border-t border-white/10"><span class="text-gray-400">Total Bayar</span><span class="text-zann-gold font-black text-sm">${formatRupiah(tx.amount)}</span></div>
+            `;
+            document.getElementById('receiptVerifyText').textContent = tx.verifyId || tx.txId;
+            const rwBtn = document.getElementById('receiptZannRwBtn');
+            if (rwBtn) rwBtn.href = buildZannRwUrl(tx);
+            const qrWrap = document.getElementById('receiptQrCode');
+            qrWrap.innerHTML = '';
+            new QRCode(qrWrap, { text: `ZANNSTURR|${tx.txId}|${tx.verifyId}|LUNAS`, width: 110, height: 110 });
+            document.getElementById('receiptModal').classList.remove('hidden');
+        }
+
+        function downloadReceiptPng() {
+            const card = document.getElementById('digitalReceiptCard');
+            showToast('Menyiapkan PNG bukti pembayaran...', 'info');
+            html2canvas(card, { backgroundColor: '#080808', scale: 2 }).then(canvas => {
+                const a = document.createElement('a');
+                a.href = canvas.toDataURL('image/png');
+                a.download = `BUKTI-ZANNSTURR-${state.activeReceiptTxId}.png`;
+                a.click();
+                showToast('PNG bukti pembayaran berhasil diunduh!', 'success');
+            }).catch(() => showToast('Gagal membuat PNG. Gunakan tombol PDF/Cetak.', 'error'));
+        }
+
+        // ======================== ZANNBOT (ASISTEN LOKAL TANPA API) ========================
+        let zannBotInitialized = false;
+
+        function toggleZannBot() {
+            const modal = document.getElementById('zannBotModal');
+            if (!modal) return;
+            const willOpen = modal.classList.contains('hidden');
+            modal.classList.toggle('hidden');
+            if (willOpen && !zannBotInitialized) {
+                zannBotInitialized = true;
+                appendZannBotMessage('bot', `Halo! Aku <strong>ZannBot</strong>, asisten otomatis resmi <strong>ZannSturr</strong>.<br><br>Kamu bisa tanya apa saja tentang:<br>• <strong>Produk &amp; harga</strong><br>• <strong>QRIS ZANN MARKET</strong><br>• <strong>Contoh bukti transfer</strong><br>• <strong>Cara bayar &amp; upload bukti</strong><br>• <strong>Kuota Jual RW 5K</strong><br>• <strong>Lanjut ke ZannRW</strong> (setelah LUNAS)<br>• <strong>Status transaksi</strong> (ketik ID <code>ZS-...</code>)<br><br><a href="${ZANN_RW_URL}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg btn-red text-white text-[11px] font-extrabold"><i class="fa-solid fa-arrow-up-right-from-square"></i> Langsung ke ZannRW</a>`);
+            }
+        }
+
+        function appendZannBotMessage(sender, html) {
+            const box = document.getElementById('zannBotMessages');
+            if (!box) return;
+            const isBot = sender === 'bot';
+            const wrap = document.createElement('div');
+            wrap.className = `flex ${isBot ? 'justify-start' : 'justify-end'}`;
+            wrap.innerHTML = `<div class="max-w-[85%] px-3.5 py-2.5 rounded-2xl text-xs leading-relaxed ${
+                isBot ? 'bg-zinc-900 border border-white/10 text-gray-200 rounded-bl-sm' : 'bg-zann-red text-white font-semibold rounded-br-sm'
+            }">${html}</div>`;
+            box.appendChild(wrap);
+            box.scrollTop = box.scrollHeight;
+        }
+
+        function handleZannBotSubmit(event) {
+            event.preventDefault();
+            const input = document.getElementById('zannBotInput');
+            const text = input.value.trim();
+            if (!text) return;
+            input.value = '';
+            askZannBot(text);
+        }
+
+        function askZannBot(text) {
+            appendZannBotMessage('user', text.replace(/</g, '&lt;').replace(/>/g, '&gt;'));
+            const q = text.toLowerCase();
+
+            const matchedTx = state.transactions.find(t =>
+                q.includes(t.txId.toLowerCase()) || (t.verifyId && q.includes(t.verifyId.toLowerCase()))
+            );
+            if (matchedTx) {
+                const qInfo = matchedTx.queueNumber ? `<br>No. Antrian: <strong>${matchedTx.queueNumber}</strong>` : '';
+                const rwBtn = matchedTx.status === 'LUNAS'
+                    ? `<br><a href="${buildZannRwUrl(matchedTx)}" target="_blank" rel="noopener noreferrer" class="inline-block mt-2 px-3 py-1.5 rounded-lg btn-red text-white font-bold">Lanjut ke ZannRW</a>`
+                    : '';
+                appendZannBotMessage('bot', `Ditemukan transaksi <strong>${matchedTx.txId}</strong> (Toko: <strong>${matchedTx.storeName || STORE_NAME}</strong>):<br>• Produk: ${matchedTx.productName}<br>• Nominal: <strong>${formatRupiah(matchedTx.amount)}</strong><br>• Status: <strong>${matchedTx.status}</strong>${qInfo}${rwBtn}`);
+                return;
+            }
+            if (q.includes('qris') || q.includes('scan') || q.includes('barcode')) {
+                const expired = isAssetExpired(state.qrisMeta);
+                if (state.officialQrisUrl && !expired) {
+                    appendZannBotMessage('bot', `Ini <strong>QRIS resmi ZANN MARKET</strong> (NMID: ID1026612334924 • A01):<div class="mt-2 bg-white p-1.5 rounded-xl"><img src="${state.officialQrisUrl}" alt="QRIS ZANN MARKET" class="w-full h-auto rounded-lg"></div><button type="button" onclick="toggleZannBot(); openZoomQris();" class="mt-2 w-full py-1.5 rounded-lg btn-gold text-[10px] font-extrabold">Perbesar QRIS</button>`);
+                } else {
+                    appendZannBotMessage('bot', `QRIS <strong>ZANN MARKET</strong> saat ini belum diunggah atau masa aktifnya habis.<br>Admin dapat menambahkannya langsung di tab <strong>Admin → Pengaturan Aset Pembayaran Global</strong>.`);
+                }
+                return;
+            }
+            if (q.includes('bukti') || q.includes('contoh') || q.includes('tf') || q.includes('transfer')) {
+                const expired = isAssetExpired(state.guideMeta);
+                if (state.officialGuideUrl && !expired) {
+                    appendZannBotMessage('bot', `Berikut <strong>Contoh Bukti Transfer</strong> yang benar:<div class="mt-2 bg-white p-1 rounded-xl"><img src="${state.officialGuideUrl}" alt="Contoh Bukti Transfer" class="w-full h-auto rounded-lg"></div>Pastikan screenshot utuh, status <strong>BERHASIL</strong>, dan nominal terbaca jelas.`);
+                } else {
+                    appendZannBotMessage('bot', `Panduan bukti transfer:<br>✅ Screenshot utuh (tidak dipotong)<br>✅ Nominal &amp; tanggal jelas<br>✅ Status tertulis <strong>BERHASIL</strong><br>✅ Merchant: <strong>ZANN MARKET</strong><br>Admin bisa menambahkan foto contoh terbaru di tab <strong>Admin</strong>.`);
+                }
+                return;
+            }
+            if (q.includes('produk') || q.includes('harga') || q.includes('jual') || q.includes('jasa') || q.includes('list')) {
+                const rem = Math.max(0, 5 - state.rw5kUsed);
+                appendZannBotMessage('bot', `Daftar layanan <strong>ZannSturr</strong>:<br>• Jasa Rank vs Bot (Epic - Honor): <strong>Rp 1.000</strong><br>• Jasa Rank vs Bot (Glory): <strong>Rp 2.000</strong><br>• Jasa Rekber (All Fee): <strong>Rp 1.000</strong><br>• Jual RW (10K Permanen): <strong>Rp 10.000</strong><br>• Jual RW (5K Permanen): <strong>Rp 5.000</strong> (${rem === 0 ? 'SOLD' : `Sisa ${rem}/5`})`);
+                return;
+            }
+            if (q.includes('kuota') || q.includes('rw') || q.includes('sold') || q.includes('sisa')) {
+                const rem = Math.max(0, 5 - state.rw5kUsed);
+                appendZannBotMessage('bot', rem === 0
+                    ? `Kuota <strong>Jual RW 5K Permanen</strong> saat ini sudah <strong>SOLD (0/5)</strong>. Kamu masih bisa memilih <strong>Jual RW 10K Permanen</strong>.`
+                    : `Sisa kuota <strong>Jual RW 5K Permanen</strong> saat ini: <strong>${rem} dari 5 orang</strong>.`);
+                return;
+            }
+            if (q.includes('rekber') || q.includes('trade') || q.includes('fee')) {
+                appendZannBotMessage('bot', `Untuk <strong>Jasa Rekber (Rp 1.000)</strong>, pilih produk Rekber di halaman Pembayaran. Akan muncul kolom wajib <strong>Format Trade</strong>: isi <em>Trade apa</em>, <em>Siapa yang bayar fee</em>, dan kontak pihak 1 &amp; 2.`);
+                return;
+            }
+            if (q.includes('cara') || q.includes('bayar') || q.includes('step') || q.includes('tutorial')) {
+                appendZannBotMessage('bot', `Cara pembayaran di <strong>ZannSturr</strong>:<br>1. Pilih produk &amp; klik <strong>Beli Sekarang</strong>.<br>2. Scan <strong>QRIS ZANN MARKET</strong> &amp; bayar sesuai nominal.<br>3. Screenshot bukti transfer secara utuh.<br>4. Isi nama pembeli &amp; upload bukti di formulir bawah.<br>5. Setelah dikonfirmasi <strong>LUNAS</strong> oleh Admin, buka tab <strong>Riwayat</strong> lalu klik <strong>Lanjut ke ZannRW</strong>.`);
+                return;
+            }
+            if (q.includes('admin') || q.includes('wa') || q.includes('whatsapp') || q.includes('kontak') || q.includes('tiktok')) {
+                appendZannBotMessage('bot', `Kontak resmi <strong>ZannSturr</strong>:<br>• WhatsApp: <a href="https://wa.me/16727135234?text=halo%20min%20mau%20beli%20rw%2Fvip" target="_blank" rel="noopener noreferrer" class="text-emerald-400 underline font-bold">+1 (672) 713-5234</a><br>• TikTok: <strong>@inizannbknjan</strong>`);
+                return;
+            }
+            if (q.includes('zannrw') || q.includes('rw web') || q.includes('web ke 2') || q.includes('lanjut') || q.includes('arah')) {
+                const latestLunas = state.transactions.find(t => t.status === 'LUNAS' && t.buyerKey === state.buyerKey) || state.transactions.find(t => t.status === 'LUNAS');
+                if (latestLunas) {
+                    appendZannBotMessage('bot', `Pembayaran <strong>${latestLunas.txId}</strong> sudah <strong>LUNAS</strong> di toko <strong>ZannSturr</strong>! Silakan langsung menuju <strong>ZannRW</strong>:<br><a href="${buildZannRwUrl(latestLunas)}" target="_blank" rel="noopener noreferrer" class="inline-block mt-2 px-3 py-1.5 rounded-lg btn-red text-white font-bold">Buka ZannRW Sekarang</a>`);
+                } else {
+                    appendZannBotMessage('bot', `Ini link resmi <strong>ZannRW</strong>:<br><a href="${ZANN_RW_URL}" target="_blank" rel="noopener noreferrer" class="inline-block mt-2 px-3 py-1.5 rounded-lg btn-red text-white font-bold">Buka https://zannn-rw.vercel.app/</a><br><span class="text-[10px] text-gray-400">Jika pembayaranmu sudah LUNAS, link akan otomatis membawa ID transaksi &amp; namamu.</span>`);
+                }
+                return;
+            }
+            appendZannBotMessage('bot', `Aku mengerti pertanyaanmu! Kamu bisa coba ketik:<br>• <strong>qris</strong> • <strong>contoh bukti</strong> • <strong>produk dan harga</strong> • <strong>cara bayar</strong> • <strong>kuota rw 5k</strong> • <strong>zannrw</strong> • <strong>kontak admin</strong> • Atau ketik <strong>ID Transaksi</strong> (<code>ZS-...</code>).`);
+        }
+
+        // ======================== LOCAL BACKUP & INIT ========================
+        function saveLocalBackup() {
+            try {
+                localStorage.setItem('zannsturr_state_v1', JSON.stringify({
+                    transactions: state.transactions,
+                    rw5kUsed: state.rw5kUsed,
+                    zannBuyerCount: state.zannBuyerCount,
+                    officialQrisUrl: state.officialQrisUrl,
+                    officialGuideUrl: state.officialGuideUrl,
+                    qrisMeta: state.qrisMeta,
+                    guideMeta: state.guideMeta
+                }));
+            } catch (e) {}
+        }
+
+        function loadLocalBackup() {
+            try {
+                const raw = localStorage.getItem('zannsturr_state_v1');
+                if (!raw) return;
+                const d = JSON.parse(raw);
+                state.transactions = d.transactions || [];
+                state.rw5kUsed = d.rw5kUsed || 0;
+                state.zannBuyerCount = d.zannBuyerCount || 0;
+                state.officialQrisUrl = d.officialQrisUrl || '';
+                state.officialGuideUrl = d.officialGuideUrl || '';
+                state.qrisMeta = d.qrisMeta || state.qrisMeta;
+                state.guideMeta = d.guideMeta || state.guideMeta;
+            } catch (e) {}
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            ensureBuyerKey();
+            loadLocalBackup();
+            updateBuyerCountUI();
+            generateNewTxId();
+            renderProducts();
+            applyOfficialAssets();
+            updatePendingBadge();
+            setInterval(applyOfficialAssets, 30000);
+        });
+    </script>
+
+    <!-- ======================== FIREBASE REAL-TIME SYNC ======================== -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'zannsturr-qris';
+        let db = null;
+        let ready = false;
+
+        async function initCloud() {
+            if (typeof __firebase_config === 'undefined') return;
+            try {
+                const app = initializeApp(JSON.parse(__firebase_config));
+                const auth = getAuth(app);
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+                db = getFirestore(app);
+                ready = true;
+                document.getElementById('cloudStatusText').textContent = 'Cloud Aktif';
+
+                onSnapshot(doc(db, 'artifacts', appId, 'public', 'data', 'settings', 'assets'), snap => {
+                    if (!snap.exists()) return;
+                    const d = snap.data();
+                    if (d.officialQrisUrl !== undefined) state.officialQrisUrl = d.officialQrisUrl;
+                    if (d.officialGuideUrl !== undefined) state.officialGuideUrl = d.officialGuideUrl;
+                    if (d.qrisMeta) state.qrisMeta = d.qrisMeta;
+                    if (d.guideMeta) state.guideMeta = d.guideMeta;
+                    if (typeof d.rw5kUsed === 'number') state.rw5kUsed = d.rw5kUsed;
+                    if (typeof d.zannBuyerCount === 'number') state.zannBuyerCount = d.zannBuyerCount;
+                    applyOfficialAssets();
+                    renderProducts();
+                    updateBuyerCountUI();
+                }, () => {});
+
+                onSnapshot(collection(db, 'artifacts', appId, 'public', 'data', 'transactions'), snap => {
+                    const list = [];
+                    snap.forEach(s => list.push(s.data()));
+                    list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+                    state.transactions = list;
+                    renderHistory();
+                    if (state.isAdminLoggedIn) renderAdminTransactions();
+                    updatePendingBadge();
+                }, () => {});
+            } catch (e) {}
+        }
+
+        window.saveZannAssetsToCloud = async (payload) => {
+            if (!ready) return saveLocalBackup();
+            await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'settings', 'assets'), payload, { merge: true });
+        };
+
+        window.saveQuotaToCloud = async (rw5kUsed) => {
+            if (!ready) return saveLocalBackup();
+            await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'settings', 'assets'), { rw5kUsed }, { merge: true });
+        };
+
+        window.saveBuyerCountToCloud = async (zannBuyerCount) => {
+            if (!ready) return saveLocalBackup();
+            await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'settings', 'assets'), { zannBuyerCount }, { merge: true });
+        };
+
+        window.saveTxToCloud = async (tx, rw5kUsed) => {
+            if (!ready) return saveLocalBackup();
+            await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'transactions', tx.txId), tx);
+            await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'settings', 'assets'), { rw5kUsed }, { merge: true });
+        };
+
+        initCloud();
+    </script>
+</body>
+</html>
